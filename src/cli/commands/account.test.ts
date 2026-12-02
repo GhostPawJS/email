@@ -132,6 +132,16 @@ it('manages persisted accounts and redacts both credential types', async (t) => 
 		);
 	assert.equal((await add('first')).code, 1);
 	assert.equal((await add('BAD', '--pass', 'secret')).code, 1);
+	for (const port of [
+		['--imap-port', 'abc'],
+		['--smtp-port', '0'],
+		['--imap-port', '70000'],
+	]) {
+		const r = await add('ports', '--pass', 'secret', ...port);
+		assert.equal(r.code, 1);
+		assert.match(r.stderr, /must be 1-65535/);
+	}
+	assert.equal(loadAccounts(), null);
 	assert.match((await add('first', '--pass', 'secret', '--no-imap-tls')).stdout, /Set as default/);
 	assert.equal(loadAccounts()?.accounts[0]?.imap.tls, false);
 	assert.equal(JSON.parse((await run('show')).stdout).auth.pass, '[redacted]');

@@ -133,3 +133,10 @@ export function reportError(err: unknown, useJson: boolean): number {
 
 	return result.exitCode;
 }
+
+/** Strict decimal integer flag in 1..max; anything else throws invalid_flag_value with `${rule}. Got: "raw"`. */
+export function intFlag(raw: string, rule: string, max = Number.MAX_SAFE_INTEGER): number {
+	const n = /^\d+$/.test(raw.trim()) ? Number(raw) : 0;
+	if (n > 0 && n <= max) return n;
+	throw new CliError('invalid_flag_value', `${rule}. Got: "${raw}"`);
+}

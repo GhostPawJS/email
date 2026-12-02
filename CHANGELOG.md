@@ -4,6 +4,12 @@ All notable changes are documented here using [Keep a Changelog 1.1.0](https://k
 
 ## [Unreleased]
 
+### Fixed
+
+- `account add` rejects a non-numeric or out-of-range `--imap-port` / `--smtp-port` (exit 1) instead of saving an account that later fails to load.
+- `--uid`, `--uids` and `--limit` reject values with trailing junk such as `5junk` or `1.5` (exit 1) instead of acting on the leading digits.
+- A failed IMAP connect no longer leaves SIGINT/SIGTERM handlers registered; the mailbox is released either way.
+
 ## [0.5.11] - 2026-11-10
 
 ### Added

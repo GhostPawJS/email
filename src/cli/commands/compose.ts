@@ -5,7 +5,7 @@ import type { Address } from '../../types/address.ts';
 import type { ComposeInput, ForwardInput, ReplyInput } from '../../types/compose.ts';
 import { resolveAccount } from '../account.ts';
 import { loadAttachments } from '../attachments.ts';
-import { CliError, safeRun } from '../errors.ts';
+import { CliError, intFlag, safeRun } from '../errors.ts';
 import { withMailbox } from '../lifecycle.ts';
 import { renderResult } from '../render.ts';
 import { isStdinPiped, readStdin } from '../stdin.ts';
@@ -349,9 +349,5 @@ function parseAddresses(raw: string): Address[] {
 
 function parseUid(raw: string | undefined): number {
 	if (!raw) throw new CliError('missing_required_flag', '--uid is required.');
-	const n = parseInt(raw, 10);
-	if (!Number.isFinite(n) || n <= 0) {
-		throw new CliError('invalid_flag_value', `--uid must be a positive integer. Got: "${raw}"`);
-	}
-	return n;
+	return intFlag(raw, '--uid must be a positive integer');
 }

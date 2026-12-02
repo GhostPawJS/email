@@ -1,7 +1,7 @@
 import { defineCommand } from 'citty';
 import { getEmailToolByName } from '../../tools/index.ts';
 import { resolveAccount } from '../account.ts';
-import { CliError, safeRun } from '../errors.ts';
+import { CliError, intFlag, safeRun } from '../errors.ts';
 import { withMailbox } from '../lifecycle.ts';
 import { renderResult } from '../render.ts';
 
@@ -72,16 +72,7 @@ export const searchCommand = defineCommand({
 			if (args.before) input.before = args.before;
 			if (args['has-attachments']) input.hasAttachments = true;
 			if (args['unread-only']) input.unreadOnly = true;
-			if (args.limit) {
-				const n = parseInt(args.limit, 10);
-				if (!Number.isFinite(n) || n <= 0) {
-					throw new CliError(
-						'invalid_flag_value',
-						`--limit must be a positive integer. Got: "${args.limit}"`,
-					);
-				}
-				input.limit = n;
-			}
+			if (args.limit) input.limit = intFlag(args.limit, '--limit must be a positive integer');
 
 			const account = resolveAccount(args.account);
 			const result = await withMailbox(account, (ctx) => searchTool.handler(ctx, input));

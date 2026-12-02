@@ -33,6 +33,7 @@ test('search passes filters and renders local and remote result identifiers', as
 	]);
 	for (const args of [
 		['--limit', '0'],
+		['--limit', '10abc'],
 		['--mode', 'bad'],
 	] as const) {
 		const r = await run(searchCommand, 'agenda', ...args);

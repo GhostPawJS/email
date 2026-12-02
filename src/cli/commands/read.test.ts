@@ -239,6 +239,7 @@ test('read selects views and reports missing or invalid identifiers', async (t) 
 		[['unknown'], 'Unknown view'],
 		[['thread'], '--thread-id'],
 		[['message', '--folder', 'INBOX', '--uid', '0'], 'positive integer'],
+		[['message', '--folder', 'INBOX', '--uid', '5junk'], 'positive integer'],
 	] as const) {
 		const r = await run(readCommand, ...args);
 		assert.equal(r.code, 1);

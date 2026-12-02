@@ -1,7 +1,7 @@
 import { defineCommand } from 'citty';
 import { getEmailToolByName } from '../../tools/index.ts';
 import { resolveAccount } from '../account.ts';
-import { CliError, safeRun } from '../errors.ts';
+import { CliError, intFlag, safeRun } from '../errors.ts';
 import { withMailbox } from '../lifecycle.ts';
 import { renderResult } from '../render.ts';
 
@@ -95,16 +95,9 @@ function parseUids(raw: string | undefined, action: string): number[] {
 	if (!raw) {
 		throw new CliError('missing_required_flag', `--uids is required for action: ${action}`);
 	}
-	return raw.split(',').map((s) => {
-		const n = parseInt(s.trim(), 10);
-		if (!Number.isFinite(n) || n <= 0) {
-			throw new CliError(
-				'invalid_flag_value',
-				`--uids must be comma-separated positive integers. Got: "${s.trim()}"`,
-			);
-		}
-		return n;
-	});
+	return raw
+		.split(',')
+		.map((s) => intFlag(s.trim(), '--uids must be comma-separated positive integers'));
 }
 
 function requireFolder(folder: string | undefined, action: string): string {

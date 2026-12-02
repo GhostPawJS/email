@@ -40,9 +40,8 @@ export async function withMailbox<T>(
 	process.once('SIGINT', onSignal);
 	process.once('SIGTERM', onSignal);
 
-	await mailbox.connect();
-
 	try {
+		await mailbox.connect();
 		const ctx: EmailToolContext = {
 			read: mailbox.read,
 			write: mailbox.write,

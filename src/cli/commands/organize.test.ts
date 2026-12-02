@@ -131,6 +131,8 @@ it('reports flag and action errors before dispatch', async (t) => {
 		[['star'], '--folder'],
 		[['star', '--folder', 'F'], '--uids'],
 		[['star', '--folder', 'F', '--uids', '1,0'], 'positive integers'],
+		[['star', '--folder', 'F', '--uids', '5junk'], 'positive integers'],
+		[['star', '--folder', 'F', '--uids', '1.5'], 'positive integers'],
 		[['move', '--folder', 'F', '--uids', '1'], '--destination'],
 		[['add-labels', '--folder', 'F', '--uids', '1'], '--labels'],
 		[['create-folder'], '--path'],

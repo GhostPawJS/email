@@ -7,7 +7,7 @@ import {
 	loadAccounts,
 	saveAccounts,
 } from '../config.ts';
-import { CliError, safeRun } from '../errors.ts';
+import { CliError, intFlag, safeRun } from '../errors.ts';
 import { bold, dim, print, printError } from '../output.ts';
 
 export const accountCommand = defineCommand({
@@ -120,12 +120,12 @@ export const accountCommand = defineCommand({
 						name,
 						imap: {
 							host: args['imap-host'],
-							port: parseInt(args['imap-port'] ?? '993', 10),
+							port: intFlag(args['imap-port'] ?? '993', '--imap-port must be 1-65535', 65535),
 							tls: args['imap-tls'],
 						},
 						smtp: {
 							host: args['smtp-host'],
-							port: parseInt(args['smtp-port'] ?? '587', 10),
+							port: intFlag(args['smtp-port'] ?? '587', '--smtp-port must be 1-65535', 65535),
 							tls: args['smtp-tls'],
 						},
 						auth,

@@ -1,7 +1,7 @@
 import { defineCommand } from 'citty';
 import { getEmailToolByName } from '../../tools/index.ts';
 import { resolveAccount } from '../account.ts';
-import { CliError, safeRun } from '../errors.ts';
+import { CliError, intFlag, safeRun } from '../errors.ts';
 import { withMailbox } from '../lifecycle.ts';
 import { renderResult } from '../render.ts';
 
@@ -197,12 +197,5 @@ function requireFlag(
 }
 
 function parseUid(raw: string, view: string): number {
-	const n = parseInt(raw, 10);
-	if (!Number.isFinite(n) || n <= 0) {
-		throw new CliError(
-			'invalid_flag_value',
-			`--uid must be a positive integer (view: ${view}). Got: "${raw}"`,
-		);
-	}
-	return n;
+	return intFlag(raw, `--uid must be a positive integer (view: ${view})`);
 }

@@ -223,6 +223,7 @@ it('explains invalid draft, body, mode and UID arguments', async (t) => {
 		[['draft', '--save', '--body', 'x'], '--to is required', 1],
 		[['draft', '--save', '--to', 'a@test', '--body', 'x'], '--subject is required', 1],
 		[['reply', '--uid', 'bad', '--folder', 'INBOX'], 'positive integer', 1],
+		[['reply', '--uid', '7x', '--folder', 'INBOX'], 'positive integer', 1],
 		[
 			[
 				'forward',
