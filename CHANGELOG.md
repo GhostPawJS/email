@@ -4,6 +4,8 @@ All notable changes are documented here using [Keep a Changelog 1.1.0](https://k
 
 ## [Unreleased]
 
+## [0.5.12] - 2026-12-02
+
 ### Fixed
 
 - `account add` rejects a non-numeric or out-of-range `--imap-port` / `--smtp-port` (exit 1) instead of saving an account that later fails to load.
@@ -197,7 +199,8 @@ Same code as 0.5.3. The 0.5.3 release job published to npm but timed out waiting
 - Preserve SQLite built-in imports in bundled output and handle IMAP responses split across TCP chunks.
 - Refine envelope decoding.
 
-[Unreleased]: https://github.com/GhostPawJS/email/compare/v0.5.11...HEAD
+[Unreleased]: https://github.com/GhostPawJS/email/compare/v0.5.12...HEAD
+[0.5.12]: https://github.com/GhostPawJS/email/compare/v0.5.11...v0.5.12
 [0.5.11]: https://github.com/GhostPawJS/email/compare/v0.5.10...v0.5.11
 [0.5.10]: https://github.com/GhostPawJS/email/compare/v0.5.9...v0.5.10
 [0.5.9]: https://github.com/GhostPawJS/email/compare/v0.5.8...v0.5.9
