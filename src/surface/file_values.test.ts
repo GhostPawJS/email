@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +6,7 @@ import { Readable, Writable } from 'node:stream';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { runToolCli } from '../surfaces/cli.ts';
+import { runNodeCli } from '../test/run_node_cli.ts';
 import { emailCliOptions } from './email_cli_options.ts';
 
 const cliEntry = fileURLToPath(new URL('../cli.ts', import.meta.url));
@@ -52,8 +52,7 @@ test('compose --body reads @file before any account lookup; errors exit 2', () =
 	const home = mkdtempSync(join(tmpdir(), 'email-file-values-'));
 	try {
 		const run = (...args: string[]) =>
-			spawnSync(process.execPath, ['--experimental-strip-types', cliEntry, ...args], {
-				encoding: 'utf8',
+			runNodeCli(['--experimental-strip-types', cliEntry, ...args], {
 				env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config') },
 			});
 		const base = ['compose', 'send', '--to', 'reader@example.com', '--subject', 's'];

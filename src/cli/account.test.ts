@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { buildEmailConfig } from './account.ts';
-import type { AccountEntry } from './config.ts';
+import { buildEmailConfig, resolveAccount } from './account.ts';
+import { type AccountEntry, loadAccounts, saveAccounts } from './config.ts';
 import { CliError } from './errors.ts';
 
 // ─── buildEmailConfig ─────────────────────────────────────────────────────────
@@ -125,4 +127,44 @@ describe('resolveAccount errors', () => {
 			(e) => e instanceof CliError && e.code === 'no_config',
 		);
 	});
+});
+
+it('resolves a named account with environment overrides without persisting credentials', (t) => {
+	const dir = mkdtempSync(join(process.cwd(), '.account-env-'));
+	const previous = { ...process.env };
+	t.after(() => {
+		process.env = previous;
+		rmSync(dir, { recursive: true, force: true });
+	});
+	for (const key of Object.keys(previous)) if (key.startsWith('EMAIL_')) delete process.env[key];
+	process.env.EMAIL_CONFIG_DIR = dir;
+	saveAccounts({ version: 1, default: null, accounts: [baseAccount] });
+	assert.throws(() => resolveAccount(), { code: 'no_default_account' });
+	assert.throws(() => resolveAccount('missing'), { code: 'account_not_found' });
+	Object.assign(process.env, {
+		EMAIL_ACCOUNT: 'work',
+		EMAIL_IMAP_HOST: 'imap.local',
+		EMAIL_IMAP_PORT: '1993',
+		EMAIL_IMAP_TLS: 'false',
+		EMAIL_SMTP_HOST: 'smtp.local',
+		EMAIL_SMTP_PORT: 'bad',
+		EMAIL_SMTP_TLS: 'true',
+		EMAIL_ACCESS_TOKEN: 'token',
+		EMAIL_REFRESH_TOKEN: 'refresh',
+		EMAIL_USER: 'reader',
+	});
+	const account = resolveAccount();
+	assert.deepEqual(account.imap, { host: 'imap.local', port: 1993, tls: false });
+	assert.deepEqual(account.smtp, { host: 'smtp.local', port: 587, tls: true });
+	assert.deepEqual(account.auth, {
+		type: 'oauth2',
+		user: 'reader',
+		accessToken: 'token',
+		refreshToken: 'refresh',
+	});
+	delete process.env.EMAIL_REFRESH_TOKEN;
+	assert.deepEqual(resolveAccount().auth, { type: 'oauth2', user: 'reader', accessToken: 'token' });
+	process.env.EMAIL_PASS = 'temp';
+	assert.deepEqual(resolveAccount().auth, { type: 'password', user: 'reader', pass: 'temp' });
+	assert.deepEqual(loadAccounts()?.accounts, [baseAccount]);
 });

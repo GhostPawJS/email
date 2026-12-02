@@ -45,3 +45,9 @@ describe('parseEhloCapabilities', () => {
 		assert.equal(caps.get('SMTP.EXAMPLE.COM'), '');
 	});
 });
+
+it('rejects insecure port 25 and commands without a connection', async () => {
+	const conn = new SmtpConnection({ host: 'local', port: 25 });
+	await assert.rejects(conn.connect(), /requires allowInsecure/);
+	await assert.rejects(conn.sendCommand('NOOP'), /Not connected/);
+});

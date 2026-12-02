@@ -5,11 +5,13 @@ import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { describe, it, test } from 'node:test';
 import { runCommand } from 'citty';
+import { EmailTimeoutError } from '../../errors.ts';
 import { ImapSession } from '../../imap/session.ts';
 import { insertMessage, upsertAccount, upsertBody, upsertFolder } from '../../store/index.ts';
 import { emailCliOptions } from '../../surface/email_cli_options.ts';
 import { openEmailDb } from '../../surface/open_email_db.ts';
 import { runToolCli } from '../../surfaces/cli.ts';
+import { commandFixture } from '../../test/command_fixture.ts';
 import { dbPathForAccount, saveAccounts } from '../config.ts';
 import { CliError } from '../errors.ts';
 import { readCommand } from './read.ts';
@@ -74,12 +76,19 @@ test('read message JSON includes headers and bodies and call shares the configur
 		await runCommand(readCommand, {
 			rawArgs: ['message', '--folder', 'INBOX', '--uid', '1', '--json'],
 		});
-		capture.mock.restore();
 		const result = JSON.parse(output);
 		assert.equal(result.data.subject, 'Hello');
 		assert.equal(result.data.from.address, 'sender@test');
 		assert.equal(result.data.textPlain, 'Body text');
 		assert.equal(result.data.textHtml, '<p>Body text</p>');
+		output = '';
+		await runCommand(readCommand, {
+			rawArgs: ['message', '--folder', 'INBOX', '--uid', '99', '--json'],
+		});
+		capture.mock.restore();
+		const missing = JSON.parse(output);
+		assert.equal(missing.outcome, 'error');
+		assert.match(missing.summary, /Message not found: INBOX uid 99/);
 		for (const view of ['message', 'queue']) {
 			let called = '';
 			const code = await runToolCli(
@@ -196,4 +205,59 @@ describe('read command — unknown view', () => {
 			assert.equal(err.code, 'unknown_subaction');
 		}
 	});
+});
+
+test('read exports EML and attachment bytes as raw data or JSON', async (t) => {
+	const { run } = commandFixture(t);
+	for (const [args, body] of [
+		[['eml'], 'raw eml bytes'],
+		[['attachment', '--part-path', '2'], 'PDF data'],
+	] as const) {
+		const flags = [...args, '--folder', 'INBOX', '--uid', '42'];
+		assert.equal((await run(readCommand, ...flags)).stdout, body);
+		const data = JSON.parse((await run(readCommand, ...flags, '--json')).stdout);
+		assert.equal(data.outcome, 'success');
+		assert.equal(data.data, Buffer.from(body).toString('base64'));
+	}
+});
+test('read selects views and reports missing or invalid identifiers', async (t) => {
+	const { run } = commandFixture(t);
+	assert.match((await run(readCommand, 'folders', '--refresh')).stdout, /INBOX/);
+	assert.match(
+		(await run(readCommand, '--unread-only', '--limit', '2')).stdout,
+		/1 message\(s\) in INBOX/,
+	);
+	assert.match(
+		(await run(readCommand, 'thread', '--thread-id', 'thread-1')).stdout,
+		/Hello thread/,
+	);
+	assert.match(
+		(await run(readCommand, 'attachment', '--folder', 'INBOX', '--uid', '42')).stdout,
+		/report.pdf/,
+	);
+	for (const [args, msg] of [
+		[['unknown'], 'Unknown view'],
+		[['thread'], '--thread-id'],
+		[['message', '--folder', 'INBOX', '--uid', '0'], 'positive integer'],
+	] as const) {
+		const r = await run(readCommand, ...args);
+		assert.equal(r.code, 1);
+		assert.ok(r.stderr.includes(msg), r.stderr);
+	}
+});
+
+test('failed EML export reports the timeout and releases the mailbox', async (t) => {
+	const { run, ctx, disconnect } = commandFixture(t);
+	disconnect.mock.mockImplementation(async () => {
+		throw new Error('cleanup failed');
+	});
+	t.mock.method(ctx.write, 'exportEml', async () => {
+		throw new EmailTimeoutError('FETCH timed out');
+	});
+	const r = await run(readCommand, 'eml', '--folder', 'INBOX', '--uid', '42', '--json');
+	assert.equal(r.code, 4);
+	const data = JSON.parse(r.stdout);
+	assert.match(data.summary, /Connection failed: FETCH timed out/);
+	assert.match(data.nextSteps[0], /IMAP host\/port/);
+	assert.equal(disconnect.mock.callCount(), 1);
 });

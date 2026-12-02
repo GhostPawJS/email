@@ -2,13 +2,23 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Readable, Writable } from 'node:stream';
 import { test } from 'node:test';
+import { ImapSession } from '../imap/session.ts';
 import { createEmailMcpServer } from '../mcp.ts';
-import { insertMessage, upsertAccount, upsertFolder } from '../store/index.ts';
+import {
+	insertMessage,
+	listAccounts,
+	listFolders,
+	upsertAccount,
+	upsertFolder,
+} from '../store/index.ts';
+import { defaultFolder } from '../test/tool_context.ts';
 import { emailTools } from '../tools/aligned.ts';
 import { emailMcpOptions } from './email_mcp_options.ts';
 import { emailSurfaceTools } from './email_surface_tools.ts';
 import { openEmailDb } from './open_email_db.ts';
+import { serveEmailMcp } from './serve_email_mcp.ts';
 
 test('discovery and tool listing never open a database or require an account', async () => {
 	const server = createEmailMcpServer({ dbPath: '/unwritable/discovery/email.db' });
@@ -137,4 +147,76 @@ test('annotations conservatively describe every mixed-operation tool', () => {
 			openWorldHint: true,
 		});
 	}
+});
+
+test('stdio lists tools and reads folders from the supplied cache through EOF', async (t) => {
+	const db = await openEmailDb(':memory:');
+	t.after(() => db.close());
+	const account = upsertAccount(db, { host: 'local', port: 993, username: 'reader' });
+	upsertFolder(db, { accountId: account.id, path: 'Receipts' });
+	const requests = [
+		{ method: 'initialize', params: { protocolVersion: '2025-11-25' } },
+		{ method: 'tools/list' },
+		{ method: 'tools/call', params: { name: 'mail_read', arguments: { view: 'folders' } } },
+	];
+	const input = Readable.from(
+		requests.map((request, i) => JSON.stringify({ jsonrpc: '2.0', id: i + 1, ...request }) + '\n'),
+	);
+	let text = '';
+	const output = new Writable({
+		write(chunk, _encoding, done) {
+			text += String(chunk);
+			done();
+		},
+	});
+	t.mock.getter(process, 'stdin', () => input);
+	t.mock.getter(process, 'stdout', () => output);
+	await serveEmailMcp({ db });
+	const [init, list, read] = text
+		.trim()
+		.split('\n')
+		.map((line) => JSON.parse(line));
+	assert.equal(init.result.serverInfo.name, 'ghostpaw-email');
+	assert.deepEqual(
+		list.result.tools.map((tool: { name: string }) => tool.name),
+		emailTools.map((tool) => tool.name),
+	);
+	assert.equal(read.result.structuredContent.data.entities[0].id, 'Receipts');
+	assert.ok(db.prepare('SELECT 1').get());
+});
+
+test('a live folder refresh populates the supplied cache and disconnects', async (t) => {
+	const db = await openEmailDb(':memory:');
+	const env = { ...process.env };
+	t.after(() => {
+		db.close();
+		process.env = env;
+	});
+	for (const key of Object.keys(env)) if (key.startsWith('EMAIL_')) delete process.env[key];
+	Object.assign(process.env, {
+		EMAIL_IMAP_HOST: 'fake',
+		EMAIL_SMTP_HOST: 'fake',
+		EMAIL_USER: 'reader',
+		EMAIL_PASS: 'pw',
+	});
+	const connect = t.mock.method(ImapSession.prototype, 'connect', async () => {});
+	const disconnect = t.mock.method(ImapSession.prototype, 'disconnect', async () => {});
+	t.mock.method(ImapSession.prototype, 'listFolders', async () => [defaultFolder]);
+	const tool = emailSurfaceTools.find((tool) => tool.name === 'mail_read');
+	assert.ok(tool);
+	const result = (await tool.handler(db, { view: 'folders', refresh: true })) as {
+		ok: boolean;
+		data: { entities: { id: string }[] };
+	};
+	assert.equal(result.ok, true);
+	assert.equal(result.data.entities[0]?.id, 'INBOX');
+	const [account] = listAccounts(db);
+	assert.ok(account);
+	assert.equal(account.username, 'reader');
+	assert.deepEqual(
+		listFolders(db, account.id).map((f) => f.path),
+		['INBOX'],
+	);
+	assert.equal(connect.mock.callCount(), 1);
+	assert.equal(disconnect.mock.callCount(), 1);
 });

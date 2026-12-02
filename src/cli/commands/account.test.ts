@@ -3,8 +3,10 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { commandFixture } from '../../test/command_fixture.ts';
 import { ensureConfigDir, loadAccounts, saveAccounts } from '../config.ts';
 import { CliError } from '../errors.ts';
+import { accountCommand } from './account.ts';
 
 describe('account config management', () => {
 	let tmpDir: string;
@@ -104,4 +106,66 @@ describe('account errors', () => {
 		const err = new CliError('no_default_account', 'No default set.');
 		assert.equal(err.exitCode, 2);
 	});
+});
+
+it('manages persisted accounts and redacts both credential types', async (t) => {
+	const fixture = commandFixture(t);
+	const run = (...args: string[]) => fixture.run(accountCommand, ...args);
+	assert.match((await run('list')).stdout, /No accounts configured/);
+	for (const cmd of ['remove', 'set-default', 'show']) {
+		const r = await run(cmd, '--name', 'missing');
+		assert.equal(r.code, 2);
+		assert.match(r.stderr, /No accounts configured/);
+	}
+	const add = (name: string, ...auth: string[]) =>
+		run(
+			'add',
+			'--name',
+			name,
+			'--user',
+			'reader',
+			'--imap-host',
+			'imap.test',
+			'--smtp-host',
+			'smtp.test',
+			...auth,
+		);
+	assert.equal((await add('first')).code, 1);
+	assert.equal((await add('BAD', '--pass', 'secret')).code, 1);
+	assert.match((await add('first', '--pass', 'secret', '--no-imap-tls')).stdout, /Set as default/);
+	assert.equal(loadAccounts()?.accounts[0]?.imap.tls, false);
+	assert.equal(JSON.parse((await run('show')).stdout).auth.pass, '[redacted]');
+	assert.equal((await add('first', '--pass', 'other')).code, 2);
+	assert.match(
+		(
+			await add(
+				'second',
+				'--label',
+				'Personal',
+				'--access-token',
+				'token',
+				'--refresh-token',
+				'refresh',
+			)
+		).stdout,
+		/second.*saved/,
+	);
+	assert.match((await run('list')).stdout, /first \(default\)[\s\S]+second — Personal/);
+	assert.match((await run('set-default', '--name', 'second')).stdout, /set to "second"/);
+	assert.deepEqual(JSON.parse((await run('show')).stdout).auth, {
+		type: 'oauth2',
+		user: 'reader',
+		accessToken: '[redacted]',
+		refreshToken: '[redacted]',
+	});
+	for (const cmd of ['remove', 'set-default', 'show']) {
+		const r = await run(cmd, '--name', 'missing');
+		assert.equal(r.code, 2);
+		assert.match(r.stderr, /missing.*not found/);
+	}
+	assert.match((await run('remove', '--name', 'second')).stdout, /Default is now "first"/);
+	assert.equal(loadAccounts()?.default, 'first');
+	assert.match((await run('remove', '--name', 'first')).stdout, /removed/);
+	assert.equal(loadAccounts()?.default, null);
+	assert.equal((await run('show')).code, 2);
 });

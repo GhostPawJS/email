@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { test } from 'node:test';
+import { runNodeCli } from '../test/run_node_cli.ts';
 import { runToolCli } from './cli.ts';
 import { readFileValue } from './cli_args.ts';
 import type { SurfaceTool } from './surface_types.ts';
@@ -103,14 +103,13 @@ test('file-capable values read stdin with @- and strip one @ from @@', () => {
 	assert.equal(readFileValue('@@@x', 'body'), '@@x');
 	assert.equal(readFileValue('plain@x', 'body'), 'plain@x');
 	const url = new URL('./cli_args.ts', import.meta.url).href;
-	const child = spawnSync(
-		process.execPath,
+	const child = runNodeCli(
 		[
 			'--input-type=module',
 			'-e',
 			`import { readFileValue } from ${JSON.stringify(url)}; process.stdout.write(readFileValue('@-', 'body'));`,
 		],
-		{ input: 'piped body', encoding: 'utf8' },
+		{ input: 'piped body' },
 	);
 	assert.equal(child.status, 0, child.stderr);
 	assert.equal(child.stdout, 'piped body');

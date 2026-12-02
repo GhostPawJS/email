@@ -249,3 +249,35 @@ describe('path resolution', () => {
 		);
 	});
 });
+
+it('identifies invalid credential, identity and server fields in stored accounts', () => {
+	const account = {
+		name: 'work',
+		imap: { host: 'h', port: 993 },
+		smtp: { host: 's', port: 587 },
+		auth: { type: 'password', user: 'u', pass: 'p' },
+	};
+	for (const [entry, detail] of [
+		[null, /entry must be a JSON object/],
+		[{ ...account, imap: null }, /missing "imap" object/],
+		[{ ...account, smtp: { host: 'h', port: '587' } }, /smtp.port/],
+		[{ ...account, auth: null }, /"auth" must be an object/],
+		[{ ...account, auth: { type: 'password', user: 'u' } }, /password auth requires/],
+		[{ ...account, auth: { type: 'oauth2', user: 'u' } }, /oauth2 auth requires/],
+		[
+			{ ...account, auth: { type: 'sasl', mechanism: 'EXTERNAL', credentials: null } },
+			/sasl auth requires/,
+		],
+		[{ ...account, identities: [null] }, /identities must be objects/],
+		[{ ...account, identities: [{ name: 'Me' }] }, /identity must have an "address"/],
+	] as const) {
+		assert.throws(
+			() => validateAccounts({ version: 1, accounts: [entry] }),
+			(e) => e instanceof ConfigError && e.code === 'account_invalid' && detail.test(e.message),
+		);
+	}
+	assert.throws(
+		() => validateAccounts({ version: 1, accounts: [account], default: 42 }),
+		/default.*string or null/,
+	);
+});
